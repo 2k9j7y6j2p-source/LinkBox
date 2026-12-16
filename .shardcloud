@@ -1,3 +1,6 @@
+DISPLAY_NAME=LinkBox
+DESCRIPTION=Navegador web pessoal
 MAIN=main.js
 MEMORY=2048
 VERSION=recommended
+SUBDOMAIN=linkbox
