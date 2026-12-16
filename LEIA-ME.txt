@@ -11,3 +11,6 @@ Abas, favoritos, histórico local, cookies e sessões persistentes, busca Google
 O app utiliza uma instância Chromium própria. Não importa extensões, cookies ou senhas do Chrome. Alguns sites podem bloquear navegadores incorporados ou precisar de permissões de câmera/microfone, que estão desativadas nesta versão. Não é um proxy nem uma VPN. Não é um instalador assinado e não foi executado no macOS ou Windows neste ambiente.
 
 Código-fonte incluso. Testes: npm test. Para atualizar o motor do navegador: npm update electron.
+
+CONFIGURAÇÃO (.env)
+Copie .env.example para .env na pasta do aplicativo (Mac/Linux: cp .env.example .env; Windows: copy .env.example .env). Edite URL inicial, dimensões e histórico. Reinicie o LinkBox para aplicar. Variáveis do sistema têm prioridade. Não coloque senhas ou tokens no GitHub. Desativar o histórico evita novos registros, mas não apaga registros anteriores nem cookies. O arquivo .env fica local, fora do Git.
