@@ -1,0 +1,1 @@
+const {spawnSync}=require('node:child_process');const path=require('node:path');const cli=path.join(path.dirname(require.resolve('playwright/package.json')),'cli.js');const r=spawnSync(process.execPath,[cli,'install','chromium','--only-shell'],{stdio:'inherit',env:{...process.env,PLAYWRIGHT_BROWSERS_PATH:'0'}});process.exit(r.status??1);

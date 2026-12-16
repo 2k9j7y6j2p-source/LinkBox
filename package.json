@@ -1,12 +1,12 @@
 {
   "name": "linkbox-cloud",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "private": true,
   "main": "main.js",
   "scripts": {
     "start": "node main.js",
-    "postinstall": "playwright install chromium --only-shell",
-    "test": "node --test cloud/egress.test.cjs"
+    "postinstall": "node cloud/install-chromium.cjs",
+    "test": "node --test cloud/egress.test.cjs cloud/chromium.test.cjs"
   },
   "dependencies": {
     "playwright": "^1.56.0",

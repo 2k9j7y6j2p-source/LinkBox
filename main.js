@@ -1,6 +1,7 @@
 'use strict';
 const http=require('node:http'), fs=require('node:fs'), path=require('node:path'), crypto=require('node:crypto');
 const {startProxy, targetURL}=require('./cloud/egress.cjs');
+const {launch,classify}=require('./cloud/chromium.cjs');
 try { process.loadEnvFile(path.join(__dirname,'LinkBox.env')); } catch(e) { if(e.code!=='ENOENT') console.error('ENV:',e.message); }
 const port=Number(process.env.PORT||80), origin=process.env.SELKIES_ALLOWED_ORIGINS||'', user=process.env.CUSTOM_USER||'linkbox', password=process.env.PASSWORD||'';
 const ready=password.length>=20 && !password.startsWith('CHANGE_ME') && /^https:\/\/[a-zA-Z0-9.-]+(?::\d+)?$/.test(origin);
@@ -13,12 +14,12 @@ async function getPage(){
  if(page&&!page.isClosed()&&browser?.isConnected())return page;
  if(browser) await browser.close().catch(()=>{});
  if(!proxy)proxy=await startProxy();
- const {chromium}=require('playwright');
- browser=await chromium.launch({headless:true,chromiumSandbox:true,proxy:{server:'http://127.0.0.1:'+proxy.address().port,bypass:'<-loopback>'},args:['--disable-quic','--force-webrtc-ip-handling-policy=disable_non_proxied_udp']});
+ console.log('LinkBox: starting Chromium');
+ browser=await launch({headless:true,chromiumSandbox:true,proxy:{server:'http://127.0.0.1:'+proxy.address().port,bypass:'<-loopback>'},args:['--disable-quic','--force-webrtc-ip-handling-policy=disable_non_proxied_udp']});
  context=await browser.newContext({viewport:{width:1200,height:750},acceptDownloads:false,serviceWorkers:'block'});
  context.on('page',p=>{if(page&&p!==page)p.close().catch(()=>{});});
  await context.route('**/*',route=>{const u=route.request().url();return /^https:\/\//i.test(u)?route.continue():route.abort();});
- page=await context.newPage();return page;
+ page=await context.newPage();console.log('LinkBox: Chromium ready');return page;
 }
 async function body(req){let s='';for await(const chunk of req){s+=chunk;if(s.length>8192)throw Error('Request too large');}return JSON.parse(s||'{}');}
 async function action(a){
@@ -40,7 +41,7 @@ async function action(a){
 const assets={'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','application/javascript'],'/style.css':['style.css','text/css']};
 const server=http.createServer(async(req,res)=>{
  res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'");
- if(req.url==='/health'&&req.method==='GET')return json(res,200,{status:'http-online',configured:ready});
+ if(req.url==='/health'&&req.method==='GET')return json(res,200,{status:'http-online',configured:ready,chromiumReady:!!(browser?.isConnected()&&page&&!page.isClosed())});
  if(!ready)return send(res,503,'LinkBox: configure PASSWORD (20+ characters) and SELKIES_ALLOWED_ORIGINS in ShardCloud.');
  if(!crypto.timingSafeEqual(hash(req.headers.authorization||''),expected)){res.setHeader('WWW-Authenticate','Basic realm="LinkBox"');return send(res,401,'Authentication required');}
  if(req.method==='GET'&&Object.hasOwn(assets,req.url)){const [name,type]=assets[req.url];return send(res,200,fs.readFileSync(path.join(__dirname,'cloud','web',name)),type);}
@@ -49,7 +50,7 @@ const server=http.createServer(async(req,res)=>{
  if(pending>=3)return send(res,429,'Busy');
  pending++;
  try{const a=await body(req);const job=queue.then(()=>action(a));queue=job.catch(()=>{});json(res,200,await job);}
- catch(e){console.error('LinkBox:',e.message);json(res,503,{error:'Browser action failed. Check server logs for Chromium dependencies, sandbox or navigation errors.'});}
+ catch(e){const info=classify(e);console.error('LinkBox ['+info.code+']:',e.message);json(res,503,{code:info.code,error:info.message});}
  finally{pending--;}
 });
 server.listen(port,'0.0.0.0',()=>console.log('LinkBox Node listening on 0.0.0.0:'+port+'; configured='+ready));
