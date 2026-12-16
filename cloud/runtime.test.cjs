@@ -1,0 +1,1 @@
+const test=require('node:test'),assert=require('node:assert/strict');const {unprivilegedId}=require('./runtime.cjs');test('non-root identity only',()=>{assert.equal(unprivilegedId(undefined,65534),65534);assert.equal(unprivilegedId('1000',65534),1000);for(const v of ['0','-1','abc','1.5','999999999999'])assert.throws(()=>unprivilegedId(v,65534));});

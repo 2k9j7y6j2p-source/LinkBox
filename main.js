@@ -2,12 +2,14 @@
 const http=require('node:http'), fs=require('node:fs'), path=require('node:path'), crypto=require('node:crypto');
 const {startProxy, targetURL}=require('./cloud/egress.cjs');
 const {launch,classify}=require('./cloud/chromium.cjs');
+const {prepareRuntime,chooseBrowserCache}=require('./cloud/runtime.cjs');
 try { process.loadEnvFile(path.join(__dirname,'LinkBox.env')); } catch(e) { if(e.code!=='ENOENT') console.error('ENV:',e.message); }
 const port=Number(process.env.PORT||80), origin=process.env.SELKIES_ALLOWED_ORIGINS||'', user=process.env.CUSTOM_USER||'linkbox', password=process.env.PASSWORD||'';
 const ready=password.length>=20 && !password.startsWith('CHANGE_ME') && /^https:\/\/[a-zA-Z0-9.-]+(?::\d+)?$/.test(origin);
 const hash=x=>crypto.createHash('sha256').update(x).digest();
 const expected=hash('Basic '+Buffer.from(user+':'+password).toString('base64'));
 let browser, context, page, proxy, queue=Promise.resolve(), pending=0;
+let runtimeReady=false,runtimeError='';
 function send(res,status,body,type='text/plain; charset=utf-8'){res.writeHead(status,{'Content-Type':type});res.end(body);}
 function json(res,status,body){send(res,status,JSON.stringify(body),'application/json');}
 async function getPage(){
@@ -41,7 +43,8 @@ async function action(a){
 const assets={'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','application/javascript'],'/style.css':['style.css','text/css']};
 const server=http.createServer(async(req,res)=>{
  res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'");
- if(req.url==='/health'&&req.method==='GET')return json(res,200,{status:'http-online',configured:ready,chromiumReady:!!(browser?.isConnected()&&page&&!page.isClosed())});
+ if(req.url==='/health'&&req.method==='GET')return json(res,runtimeReady?200:503,{status:'http-online',configured:ready,runtimeReady,chromiumReady:!!(browser?.isConnected()&&page&&!page.isClosed())});
+ if(!runtimeReady)return send(res,503,'LinkBox: '+(runtimeError||'Inicializando ambiente do navegador.'));
  if(!ready)return send(res,503,'LinkBox: configure PASSWORD (20+ characters) and SELKIES_ALLOWED_ORIGINS in ShardCloud.');
  if(!crypto.timingSafeEqual(hash(req.headers.authorization||''),expected)){res.setHeader('WWW-Authenticate','Basic realm="LinkBox"');return send(res,401,'Authentication required');}
  if(req.method==='GET'&&Object.hasOwn(assets,req.url)){const [name,type]=assets[req.url];return send(res,200,fs.readFileSync(path.join(__dirname,'cloud','web',name)),type);}
@@ -53,4 +56,12 @@ const server=http.createServer(async(req,res)=>{
  catch(e){const info=classify(e);console.error('LinkBox ['+info.code+']:',e.message);json(res,503,{code:info.code,error:info.message});}
  finally{pending--;}
 });
-server.listen(port,'0.0.0.0',()=>console.log('LinkBox Node listening on 0.0.0.0:'+port+'; configured='+ready));
+server.listen(port,'0.0.0.0',()=>{
+ try{
+  const runtime=prepareRuntime();
+  chooseBrowserCache();
+  runtimeReady=true;
+  console.log('LinkBox: runtime UID='+runtime.uid+'; privileges dropped='+runtime.dropped+'; Chromium sandbox enabled');
+ }catch(e){runtimeError='Não foi possível preparar o usuário sem privilégios. Verifique as permissões do servidor.';console.error('LinkBox [RUNTIME_PRIVILEGES]:',e.message);}
+ console.log('LinkBox Node listening on 0.0.0.0:'+port+'; configured='+ready);
+});

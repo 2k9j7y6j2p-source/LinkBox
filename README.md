@@ -9,3 +9,6 @@ The basic interface provides screenshots, click, scroll, keyboard input and navi
 The existing Dockerfile still works independently of the Node entry point. See SHARDCLOUD.md.
 
 Tests: npm test. Actual Chromium startup and ShardCloud deploy still require validation.
+
+## ShardCloud root runtime (2.1.2)
+The Node process binds the HTTP port first, then drops root privileges before accepting browser actions. Linux default UID/GID is 65534 (optional LINKBOX_UID/LINKBOX_GID overrides). A private writable HOME and temporary directory are created. Chromium sandbox stays enabled. If the provider blocks setuid/setgid or user namespaces, check RUNTIME_PRIVILEGES or CHROMIUM_SANDBOX in the log; use a compatible isolated runtime instead of disabling protections. Never run Chromium as root against arbitrary websites.
