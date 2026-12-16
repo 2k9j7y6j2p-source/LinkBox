@@ -1,0 +1,23 @@
+{
+  auto_https off
+  admin off
+}
+http://:{$PORT:80} {
+  bind 0.0.0.0
+  handle /health {
+    respond "LinkBox gateway online" 200
+  }
+  handle {
+    reverse_proxy 127.0.0.1:3000 {
+      transport http {
+        dial_timeout 3s
+        response_header_timeout 60s
+      }
+    }
+  }
+  handle_errors {
+    @upstream expression {err.status_code} == 502 || {err.status_code} == 503
+    respond @upstream "LinkBox: Chromium is not ready. Check container logs." 503
+    respond "LinkBox gateway error" {err.status_code}
+  }
+}

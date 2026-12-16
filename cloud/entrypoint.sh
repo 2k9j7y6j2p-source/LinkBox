@@ -1,15 +1,34 @@
 #!/bin/bash
 set -eu
-fail() { printf '%s\n' "LinkBox: $1" >&2; exit 1; }
+port="${PORT:-80}"
+[[ "$port" =~ ^[0-9]{1,5}$ ]] || { echo "LinkBox: invalid PORT" >&2; exit 1; }
+(( 10#$port >= 1 && 10#$port <= 65535 && 10#$port != 3000 && 10#$port != 3001 )) || { echo "LinkBox: invalid or conflicting PORT" >&2; exit 1; }
+export PORT="$((10#$port))"
+diagnostic() {
+  echo "LinkBox: $1" >&2
+  # Chromium is NOT started with missing security settings.
+  cat > /tmp/linkbox-diagnostic.Caddyfile <<EOF
+{
+  auto_https off
+  admin off
+}
+http://:$PORT {
+  bind 0.0.0.0
+  respond "LinkBox: $1" 503
+}
+EOF
+  exec /usr/local/bin/caddy run --config /tmp/linkbox-diagnostic.Caddyfile --adapter caddyfile
+}
 password="${PASSWORD:-}"
-[[ ${#password} -ge 20 ]] || fail "Set PASSWORD to a unique random password of at least 20 characters."
-[[ "$password" != "CHANGE_ME"* ]] || fail "Replace the password placeholder."
+[[ ${#password} -ge 20 && "$password" != CHANGE_ME* ]] || diagnostic "Configure PASSWORD (20+ random characters) in runtime environment."
 unset password
 origin="${SELKIES_ALLOWED_ORIGINS:-}"
-[[ "$origin" =~ ^https://[a-zA-Z0-9][a-zA-Z0-9.-]*(:[0-9]+)?$ ]] || fail "Set SELKIES_ALLOWED_ORIGINS to your actual HTTPS origin, without a trailing slash."
-[[ "$origin" != *YOUR-SUBDOMAIN* ]] || fail "Replace the origin placeholder."
-port="${PORT:-80}"
-[[ "$port" =~ ^[0-9]{1,5}$ ]] || fail "Invalid PORT."
-(( 10#$port >= 1 && 10#$port <= 65535 && 10#$port != 3001 )) || fail "Invalid PORT."
-export CUSTOM_PORT="$port"
-exec /init "$@"
+if [[ -z "$origin" && "${SUBDOMAIN:-}" =~ ^[a-zA-Z0-9]+$ ]]; then
+  origin="https://${SUBDOMAIN}.shardweb.app"
+fi
+[[ "$origin" =~ ^https://[a-zA-Z0-9][a-zA-Z0-9.-]*(:[0-9]+)?$ && "$origin" != *YOUR-SUBDOMAIN* && "$origin" != *SEU-SUBDOMINIO* ]] || diagnostic "Set SELKIES_ALLOWED_ORIGINS to your actual HTTPS domain without a trailing slash."
+export SELKIES_ALLOWED_ORIGINS="$origin"
+export CUSTOM_PORT=3000 CUSTOM_HTTPS_PORT=3001 SELKIES_ADDR=127.0.0.1
+export SELKIES_ENABLE_BASIC_AUTH=true
+echo "LinkBox: starting Chromium on port 3000; gateway port $PORT"
+exec /init

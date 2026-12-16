@@ -2,3 +2,5 @@
 !Dockerfile
 !cloud/
 !cloud/entrypoint.sh
+!cloud/gateway.sh
+!cloud/Caddyfile
