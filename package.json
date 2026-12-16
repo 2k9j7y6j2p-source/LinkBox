@@ -1,0 +1,15 @@
+{
+  "name": "linkbox-cloud",
+  "version": "2.1.0",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "node main.js",
+    "postinstall": "playwright install chromium --only-shell",
+    "test": "node --test cloud/egress.test.cjs"
+  },
+  "dependencies": {
+    "playwright": "^1.56.0",
+    "ipaddr.js": "^2.2.0"
+  }
+}

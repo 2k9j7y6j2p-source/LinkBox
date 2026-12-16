@@ -1,0 +1,3 @@
+MAIN=main.js
+MEMORY=2048
+VERSION=recommended
